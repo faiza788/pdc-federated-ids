@@ -34,7 +34,10 @@ def main():
     ap.add_argument("--redundant", type=int, default=4)
     ap.add_argument("--non_iid", type=float, default=0.0, help="0.0 = IID; smaller => more skew if using Dirichlet")
     ap.add_argument("--test_size", type=float, default=0.2)
+    ap.add_argument("--seed", type=int, default=None, help="fix the non-IID split so runs are repeatable (added by us)")
     args = ap.parse_args()
+    if args.seed is not None:
+        np.random.seed(args.seed)
 
     X, y = make_classification(
         n_samples=args.samples,
