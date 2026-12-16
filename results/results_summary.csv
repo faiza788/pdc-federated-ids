@@ -1,0 +1,9 @@
+phase,experiment,clients,split,accuracy,f1,time_s,paper_accuracy
+Phase 1,Centralized,-,-,0.9887,0.9882,21.8,0.989
+Phase 1,Federated (FedAvg),10,IID,0.969,0.9677,25.6,0.972
+Phase 2,Federated scaling,5,IID,0.9823,0.9815,23.6,0.982
+Phase 2,Federated scaling,20,IID,0.9438,0.9414,24.0,0.941
+Phase 2,Federated non-IID run 1,10,non-IID,0.9752,0.9741,23.2,
+Phase 2,Federated non-IID run 2,10,non-IID,0.8029,0.768,22.5,
+Phase 2,Federated non-IID run 3,10,non-IID,0.9675,0.9661,22.5,
+Phase 3,"Server + 2 clients, 1 laptop",2,IID,0.9873,0.9868,11.1,
