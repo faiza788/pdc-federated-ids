@@ -8,6 +8,7 @@ import flwr as fl
 from pathlib import Path
 from model import MLP
 from utils import DATA_DIR
+from compression import compress, decompress
 
 def get_loader(X, y, batch):
     ds = TensorDataset(torch.tensor(X, dtype=torch.float32), torch.tensor(y, dtype=torch.long))
@@ -29,11 +30,13 @@ class FlowerClient(fl.client.NumPyClient):
     def set_parameters(self, parameters):
         sd = self.model.state_dict()
         for (k, v), npv in zip(sd.items(), parameters):
-            sd[k] = torch.tensor(npv)
+            sd[k] = torch.tensor(np.asarray(npv, dtype=np.float32))
         self.model.load_state_dict(sd)
 
     def fit(self, parameters, config):
-        self.set_parameters(parameters)
+        # The server says which compression it uses (our improvement); default = none
+        mode = config.get("compress", "fp32")
+        self.set_parameters(decompress(parameters, mode))
         opt = torch.optim.Adam(self.model.parameters(), lr=self.lr)
         loss_fn = nn.CrossEntropyLoss()
         self.model.train()
@@ -45,7 +48,7 @@ class FlowerClient(fl.client.NumPyClient):
                 loss = loss_fn(logits, yb)
                 loss.backward()
                 opt.step()
-        return self.get_parameters(config={}), len(self.tr_loader.dataset), {}
+        return compress(self.get_parameters(config={}), mode), len(self.tr_loader.dataset), {}
 
     def evaluate(self, parameters, config):
         # Optional: implement local eval
