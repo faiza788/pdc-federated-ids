@@ -37,7 +37,11 @@ The code in `src/` is based on the original repository. Our additions are listed
 | `1_setup.bat` | Creates the Python 3.11 environment and installs everything (Windows). |
 | `2_run_experiments.bat` | Runs all experiments (Windows). |
 | `3_server.bat` / `4_client.bat` | Double-click files for the multi-laptop Wi-Fi run. |
+| `src/compression.py` | **Our improvement:** fp16 and int8 weight compression for FedAvg. |
+| `src/run_fl_compare.py` | FedAvg simulation with compression, real Flower message sizes and fixed seeds. |
+| `run_improvement.py` / `5_run_improvement.bat` | Runs the full improvement experiment (fp32, fp16, int8; 5, 10, 20 clients; IID and non-IID; 3 seeds). |
 | `docs/STEPS.md` | Full step-by-step commands. |
+| `docs/SUBMISSION_GUIDE.md` | Requirement checklist and demo video script. |
 
 ## Setup
 
@@ -57,14 +61,29 @@ The code in `src/` is based on the original repository. Our additions are listed
 | Federated, non-IID (avg of 3 runs) | 10 | - | **0.915** (0.803 to 0.975) | about 23 s each |
 | Server + 2 clients as separate processes, 1 laptop | 2 | - | **0.987** | 11.1 s (about 0.9 s per round) |
 
-Raw numbers: `results/results_summary.csv` and `results/local_history.csv`.
+Raw numbers: `results/results_summary.csv` and `results/local_history.csv`. Non-IID splits are random in the original code; we added `--seed` to `generate_data.py` so they can be repeated.
 
 ## Findings
 
 1. **Reproduction matches the paper** within 0.3% accuracy.
 2. **Non-IID training is unstable.** The same setting gave 0.975 in one run and 0.803 in another. The Dirichlet split is random, so some clients get almost only one class. The paper does not report this variation.
-3. **The paper's communication cost proxy undercounts traffic.** It counts the model once per round with 8-byte values. The real payload per round is 2 x clients x 25.6 KB (6,402 float32 parameters, sent to and received from every client). `fl_server_eval.py` measures this directly.
+3. **The paper's communication cost proxy undercounts traffic.** It counts the model once per round with 8-byte values, which gives the paper's "below 1 MB" total. Measured from the real Flower messages, 10 rounds with 10 clients transfer 5.03 MB, and with 20 clients 10.06 MB, about 5 and 10 times the estimate.
 4. **On a single laptop the network card sees almost no traffic**, because server and clients talk over localhost. A real Wi-Fi deployment is needed to see the true communication cost.
+
+## Improvement: Weight Compression
+
+Communication dominates FL rounds on slow links, so we compress the weights in both directions. The server decompresses to float32 before averaging, so FedAvg itself is unchanged.
+
+| Setting | fp32 (paper) | fp16 (ours) | int8 (ours) | Accuracy change |
+| --- | --- | --- | --- | --- |
+| IID, 5 clients | 257.6 KB/round | 132.5 (-48.6%) | 78.0 (-69.7%) | at most 0.01 pts |
+| IID, 10 clients | 515.2 | 265.1 (-48.5%) | 156.0 (-69.7%) | at most 0.01 pts |
+| IID, 20 clients | 1030.3 | 530.2 (-48.5%) | 312.0 (-69.7%) | at most 0.02 pts |
+| Non-IID, 10 clients | 515.2 | 265.1 (-48.5%) | 156.0 (-69.7%) | at most 0.02 pts |
+
+Mean of seeds 1 to 3. Raw numbers: `results/improvement_summary.csv`. With the real server and two client processes, measured traffic fell from about 105 KB to about 35 KB per round with int8, at 98.4% accuracy both ways.
+
+To use compression on the real network, start the server with `--compress fp16` or `--compress int8` (or pick it when `3_server.bat` asks). Clients follow the server automatically.
 
 ## How to Run (Windows)
 
@@ -86,9 +105,9 @@ Delete the `data` folder before each new `generate_data.py` run.
 
 All laptops on the same Wi-Fi network.
 
-1. **Server laptop:** double-click `3_server.bat`. It shows the laptop's IP address. Allow TCP port 8080 in the firewall once.
+1. **Server laptop:** double-click `3_server.bat`. It shows the laptop's IP address and asks which compression to use. Allow TCP port 8080 in the firewall once. For laptops in different places, join them with Tailscale and use the 100.x.x.x address.
 2. **Client laptops:** double-click `4_client.bat`, enter the server IP and client number (0 or 1).
-3. Results are saved to `outputs/network_history.csv` on the server.
+3. Results are saved to `outputs/network_<mode>_history.csv` on the server.
 
 ## PDC Concepts Covered
 
