@@ -1,5 +1,6 @@
 @echo off
 cd /d "%~dp0"
+set FLWR_TELEMETRY_ENABLED=0
 call .venv\Scripts\activate.bat
 if exist data rmdir /s /q data
 python src/generate_data.py --clients 2 --non_iid 0.0
