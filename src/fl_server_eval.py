@@ -4,14 +4,18 @@
 #   - records the wall-clock time of every round
 #   - records the real network traffic on this laptop (bytes sent + received)
 #   - computes the exact size of the model weights sent each round
-# Results are saved to outputs/network_history.csv
+#   - optional weight compression (--compress fp16 / int8), our improvement
+# Results are saved to outputs/<tag>_history.csv
 import argparse, json, pickle, time
 import numpy as np
 import pandas as pd
 import psutil
 import torch
 import flwr as fl
+from flwr.common import ndarrays_to_parameters, parameters_to_ndarrays
+from flwr.common import FitIns
 from sklearn.metrics import precision_recall_fscore_support
+from compression import compress, decompress, MODES
 from model import MLP
 from utils import DATA_DIR, OUT_DIR
 
@@ -23,6 +27,7 @@ def main():
     ap.add_argument("--hidden", type=int, default=64)
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--tag", type=str, default="network", help="name used for the results file")
+    ap.add_argument("--compress", choices=MODES, default="fp32", help="weight compression on the network (our improvement)")
     args = ap.parse_args()
 
     meta = json.load(open(DATA_DIR / "meta.json"))
@@ -36,7 +41,8 @@ def main():
     state = {"t_start": None, "t_last": None, "net_last": None}
 
     def model_bytes(parameters):
-        return int(sum(np.asarray(p).nbytes for p in parameters))
+        # size of one model copy as it travels on the network (after compression)
+        return int(sum(np.asarray(p).nbytes for p in compress(parameters, args.compress)))
 
     def evaluate(server_round, parameters, config):
         now = time.perf_counter()
@@ -58,7 +64,7 @@ def main():
         else:
             w = model_bytes(parameters)
             history.append({
-                "round": server_round,
+                "round": server_round, "compress": args.compress,
                 "acc": acc, "precision": pr, "recall": rc, "f1": f1,
                 "round_time_s": now - state["t_last"],
                 "total_time_s": now - state["t_start"],
@@ -74,14 +80,29 @@ def main():
         state["net_last"] = net
         return 0.0, {"accuracy": acc}
 
-    strategy = fl.server.strategy.FedAvg(
+    class CompressedFedAvg(fl.server.strategy.FedAvg):
+        """FedAvg that sends compressed weights to clients and decompresses
+        their compressed updates back to float32 before averaging."""
+
+        def configure_fit(self, server_round, parameters, client_manager):
+            plan = super().configure_fit(server_round, parameters, client_manager)
+            sent = ndarrays_to_parameters(compress(parameters_to_ndarrays(parameters), args.compress))
+            return [(c, FitIns(sent, {**ins.config, "compress": args.compress})) for c, ins in plan]
+
+        def aggregate_fit(self, server_round, results, failures):
+            for _, fit_res in results:
+                arrays = decompress(parameters_to_ndarrays(fit_res.parameters), args.compress)
+                fit_res.parameters = ndarrays_to_parameters(arrays)
+            return super().aggregate_fit(server_round, results, failures)
+
+    strategy = CompressedFedAvg(
         fraction_fit=1.0,
         fraction_evaluate=0.0,          # clients don't evaluate; the server does it on the test set
         min_fit_clients=args.clients,
         min_available_clients=args.clients,
         evaluate_fn=evaluate,
     )
-    print(f"Server waiting for {args.clients} clients on port {args.port} ...")
+    print(f"Server waiting for {args.clients} clients on port {args.port} (compression: {args.compress}) ...")
     fl.server.start_server(
         server_address=f"0.0.0.0:{args.port}",
         strategy=strategy,
