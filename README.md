@@ -60,15 +60,18 @@ The code in `src/` is based on the original repository. Our additions are listed
 | Federated, IID | 20 | 0.941 | **0.944** | 24.0 s |
 | Federated, non-IID (avg of 3 runs) | 10 | - | **0.915** (0.803 to 0.975) | about 23 s each |
 | Server + 2 clients as separate processes, 1 laptop | 2 | - | **0.987** | 11.1 s (about 0.9 s per round) |
+| Real network: server on laptop 1, 2 clients on laptop 2 (Wi-Fi), fp32 | 2 | - | **0.9877** | about 0.70 s per round, 113.4 KB per round |
+| Real network, int8 compression (ours) | 2 | - | **0.9879** | about 0.65 s per round, 35.9 KB per round |
 
-Raw numbers: `results/results_summary.csv` and `results/local_history.csv`. Non-IID splits are random in the original code; we added `--seed` to `generate_data.py` so they can be repeated.
+Raw numbers: `results/results_summary.csv`, `results/local_history.csv`, `results/network_fp32_history.csv` and `results/network_int8_history.csv`. Network figures are medians of rounds 2 to 10 (round 1 includes waiting for clients to join). Non-IID splits are random in the original code; we added `--seed` to `generate_data.py` so they can be repeated.
 
 ## Findings
 
 1. **Reproduction matches the paper** within 0.3% accuracy.
 2. **Non-IID training is unstable.** The same setting gave 0.975 in one run and 0.803 in another. The Dirichlet split is random, so some clients get almost only one class. The paper does not report this variation.
 3. **The paper's communication cost proxy undercounts traffic.** It counts the model once per round with 8-byte values, which gives the paper's "below 1 MB" total. Measured from the real Flower messages, 10 rounds with 10 clients transfer 5.03 MB, and with 20 clients 10.06 MB, about 5 and 10 times the estimate.
-4. **On a single laptop the network card sees almost no traffic**, because server and clients talk over localhost. A real Wi-Fi deployment is needed to see the true communication cost.
+4. **On a single laptop the network card sees almost no traffic**, because server and clients talk over localhost. On the real two-laptop Wi-Fi run, fp32 used 113.4 KB per round.
+5. **int8 compression works on a real network.** It cut measured traffic from 113.4 KB to 35.9 KB per round (68% less) while final accuracy stayed the same (0.9877 vs 0.9879).
 
 ## Improvement: Weight Compression
 
@@ -103,10 +106,10 @@ Delete the `data` folder before each new `generate_data.py` run.
 
 ## Multi-Laptop Run (Wi-Fi)
 
-All laptops on the same Wi-Fi network.
+We used 2 laptops on the same Wi-Fi network: laptop 1 runs the server, laptop 2 runs both clients in two windows.
 
 1. **Server laptop:** double-click `3_server.bat`. It shows the laptop's IP address and asks which compression to use. Allow TCP port 8080 in the firewall once. For laptops in different places, join them with Tailscale and use the 100.x.x.x address.
-2. **Client laptops:** double-click `4_client.bat`, enter the server IP and client number (0 or 1).
+2. **Client laptop:** double-click `4_client.bat`, enter the server IP and client number 0. Wait until it connects, then open `4_client.bat` again and enter client number 1. With 3 laptops, run one client on each.
 3. Results are saved to `outputs/network_<mode>_history.csv` on the server.
 
 ## PDC Concepts Covered
