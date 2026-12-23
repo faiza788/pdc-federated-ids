@@ -58,11 +58,11 @@ python src/run_fl.py --rounds 10 --clients 10
 
 Non-IID splits are random, so the result changes a little each run. Run it 3 times and report the average.
 
-## Phase 3: Real network (3 laptops)
+## Phase 3: Real network (2 or 3 laptops)
 
-**Laptop 1 = server. Laptops 2 and 3 = clients.** All on the same Wi-Fi.
+**Laptop 1 = server. Laptops 2 and 3 = clients.** All on the same Wi-Fi. With only 2 laptops, run both clients on laptop 2 in two separate windows (this is what we did).
 
-1. On **all 3 laptops**, generate the same data (it is identical on every laptop because it uses a fixed random seed):
+1. On **every laptop**, generate the same data (it is identical on every laptop because it uses a fixed random seed):
 
 ```powershell
 Remove-Item -Recurse -Force data -ErrorAction SilentlyContinue
